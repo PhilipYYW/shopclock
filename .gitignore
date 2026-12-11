@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.wrangler/
+*.tsbuildinfo
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# Environment secrets
+.env
+.env.*
+.dev.vars

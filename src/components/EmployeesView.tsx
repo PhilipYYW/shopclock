@@ -1,0 +1,263 @@
+import { useState } from 'react';
+import { Edit3, Plus, Trash2, UserCheck, UserX, X } from 'lucide-react';
+import type { Employee, ShiftType } from '../types/attendance';
+
+interface EmployeesViewProps {
+  employees: Employee[];
+  onSaveEmployee: (emp: Employee) => void;
+  onDeleteEmployee: (id: string) => void;
+}
+
+const DEPT_PRESETS = [
+  'CNC Machining',
+  'Welding & Fab',
+  'Press Brake',
+  'Laser / Plasma',
+  'Assembly',
+  'Quality Control',
+  'Warehouse / Shipping'
+];
+
+export function EmployeesView({
+  employees,
+  onSaveEmployee,
+  onDeleteEmployee
+}: EmployeesViewProps) {
+  const [editing, setEditing] = useState<Employee | null>(null);
+  const [isNew, setIsNew] = useState(false);
+
+  const [empIdCode, setEmpIdCode] = useState('');
+  const [name, setName] = useState('');
+  const [department, setDepartment] = useState('CNC Machining');
+  const [defaultShift, setDefaultShift] = useState<ShiftType>('day');
+  const [active, setActive] = useState(true);
+
+  const openNew = () => {
+    const nextNum = 101 + employees.length;
+    setIsNew(true);
+    setEditing({
+      id: `emp-${Date.now()}`,
+      employeeId: `MF-${nextNum}`,
+      name: '',
+      department: 'CNC Machining',
+      defaultShift: 'day',
+      active: true,
+      createdAt: new Date().toISOString()
+    });
+    setEmpIdCode(`MF-${nextNum}`);
+    setName('');
+    setDepartment('CNC Machining');
+    setDefaultShift('day');
+    setActive(true);
+  };
+
+  const openEdit = (emp: Employee) => {
+    setIsNew(false);
+    setEditing(emp);
+    setEmpIdCode(emp.employeeId);
+    setName(emp.name);
+    setDepartment(emp.department);
+    setDefaultShift(emp.defaultShift);
+    setActive(emp.active);
+  };
+
+  const handleSave = () => {
+    if (!editing || !name.trim() || !empIdCode.trim()) return;
+    onSaveEmployee({
+      ...editing,
+      employeeId: empIdCode.trim().toUpperCase(),
+      name: name.trim(),
+      department: department.trim() || 'Shop Floor',
+      defaultShift,
+      active
+    });
+    setEditing(null);
+  };
+
+  return (
+    <>
+      <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+        <div>
+          <strong style={{ fontSize: '17px' }}>Shop Crew Roster</strong>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+            {employees.filter((e) => e.active).length} active · {employees.length} total
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn-primary"
+          style={{ width: 'auto', padding: '8px 14px' }}
+          onClick={openNew}
+        >
+          <Plus size={18} /> Add Crew
+        </button>
+      </div>
+
+      <div className="roster-list">
+        {employees.map((emp) => (
+          <div
+            key={emp.id}
+            className="emp-card"
+            style={{ opacity: emp.active ? 1 : 0.6 }}
+          >
+            <div className="emp-left">
+              <div className="emp-id-row">
+                <span className="emp-id-badge mono">{emp.employeeId}</span>
+                <span className="emp-name">{emp.name}</span>
+                {!emp.active && <span className="pill slate">Inactive</span>}
+              </div>
+              <div className="emp-meta">
+                <span>{emp.department}</span>
+                <span>·</span>
+                <span className="mono">
+                  {emp.defaultShift === 'day' ? 'Day 06:00–14:00' : 'Night 14:00–00:00'}
+                </span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={`Edit ${emp.name}`}
+                onClick={() => openEdit(emp)}
+              >
+                <Edit3 size={16} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {editing && (
+        <div className="sheet-backdrop" onClick={() => setEditing(null)}>
+          <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" />
+            <div className="sheet-header">
+              <strong style={{ fontSize: '16px' }}>
+                {isNew ? 'Add New Employee' : `Edit ${editing.name}`}
+              </strong>
+              <button type="button" className="icon-btn" onClick={() => setEditing(null)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="sheet-body">
+              <div className="two-col">
+                <div>
+                  <span className="field-label">Employee ID</span>
+                  <input
+                    type="text"
+                    className="input-field mono"
+                    value={empIdCode}
+                    onChange={(e) => setEmpIdCode(e.target.value)}
+                    placeholder="MF-105"
+                  />
+                </div>
+                <div>
+                  <span className="field-label">Full Name</span>
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Full name"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <span className="field-label">Department / Station</span>
+                <input
+                  type="text"
+                  className="input-field"
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                />
+                <div className="quick-row">
+                  {DEPT_PRESETS.map((dept) => (
+                    <button
+                      key={dept}
+                      type="button"
+                      className={`mini-btn ${department === dept ? 'active' : ''}`}
+                      onClick={() => setDepartment(dept)}
+                    >
+                      {dept}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="field-label">Default Shift</span>
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={`seg-btn ${defaultShift === 'day' ? 'active' : ''}`}
+                    onClick={() => setDefaultShift('day')}
+                  >
+                    Day (06:00–14:00)
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${defaultShift === 'night' ? 'active' : ''}`}
+                    onClick={() => setDefaultShift('night')}
+                  >
+                    Night (14:00–00:00)
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <span className="field-label">Employment Status</span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ width: '100%' }}
+                  onClick={() => setActive(!active)}
+                >
+                  {active ? (
+                    <>
+                      <UserCheck size={16} color="var(--green)" /> Active on Daily Roster
+                    </>
+                  ) : (
+                    <>
+                      <UserX size={16} color="var(--text-muted)" /> Inactive (Hidden from new days)
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="sheet-footer">
+              {!isNew && (
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={() => {
+                    onDeleteEmployee(editing.id);
+                    setEditing(null);
+                  }}
+                >
+                  <Trash2 size={16} /> Delete
+                </button>
+              )}
+              <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ flex: 1 }}
+                disabled={!name.trim() || !empIdCode.trim()}
+                onClick={handleSave}
+              >
+                Save Employee
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

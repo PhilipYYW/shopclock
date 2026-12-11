@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { Edit3, Plus, Trash2, UserCheck, UserX, X } from 'lucide-react';
-import type { Employee, ShiftType } from '../types/attendance';
+import { AlertTriangle, CalendarRange, Edit3, Plus, Trash2, UserCheck, UserX, X } from 'lucide-react';
+import type { AttendanceRecord, Employee, ShiftType } from '../types/attendance';
+import { getAnnualLeaveSummary } from '../utils/leave';
 
 interface EmployeesViewProps {
   employees: Employee[];
+  records: Record<string, AttendanceRecord>;
+  onOpenSchedule: (employee: Employee) => void;
   onSaveEmployee: (emp: Employee) => void;
   onDeleteEmployee: (id: string) => void;
 }
@@ -20,9 +23,12 @@ const DEPT_PRESETS = [
 
 export function EmployeesView({
   employees,
+  records,
+  onOpenSchedule,
   onSaveEmployee,
   onDeleteEmployee
 }: EmployeesViewProps) {
+  const leaveYear = new Date().getFullYear();
   const [editing, setEditing] = useState<Employee | null>(null);
   const [isNew, setIsNew] = useState(false);
 
@@ -31,6 +37,11 @@ export function EmployeesView({
   const [department, setDepartment] = useState('CNC Machining');
   const [defaultShift, setDefaultShift] = useState<ShiftType>('day');
   const [active, setActive] = useState(true);
+  const [annualLeaveDays, setAnnualLeaveDays] = useState('');
+
+  const overLimit = employees
+    .map((emp) => ({ emp, leave: getAnnualLeaveSummary(emp, records, leaveYear) }))
+    .filter((x) => x.leave.over);
 
   const openNew = () => {
     const nextNum = 101 + employees.length;
@@ -49,6 +60,7 @@ export function EmployeesView({
     setDepartment('CNC Machining');
     setDefaultShift('day');
     setActive(true);
+    setAnnualLeaveDays('');
   };
 
   const openEdit = (emp: Employee) => {
@@ -59,17 +71,26 @@ export function EmployeesView({
     setDepartment(emp.department);
     setDefaultShift(emp.defaultShift);
     setActive(emp.active);
+    setAnnualLeaveDays(
+      typeof emp.annualLeaveDays === 'number' ? String(emp.annualLeaveDays) : ''
+    );
   };
 
   const handleSave = () => {
     if (!editing || !name.trim() || !empIdCode.trim()) return;
+    const parsedAllowance = Number(annualLeaveDays);
+    const allowance =
+      annualLeaveDays.trim() !== '' && Number.isFinite(parsedAllowance) && parsedAllowance >= 0
+        ? parsedAllowance
+        : undefined;
     onSaveEmployee({
       ...editing,
       employeeId: empIdCode.trim().toUpperCase(),
       name: name.trim(),
       department: department.trim() || 'Shop Floor',
       defaultShift,
-      active
+      active,
+      annualLeaveDays: allowance
     });
     setEditing(null);
   };
@@ -93,8 +114,18 @@ export function EmployeesView({
         </button>
       </div>
 
+      {overLimit.length > 0 && (
+        <div className="sched-hint danger">
+          <AlertTriangle size={14} style={{ verticalAlign: '-2px', marginRight: '4px' }} />
+          {overLimit.length} crew over annual leave allowance ({leaveYear}):{' '}
+          {overLimit.map((x) => `${x.emp.name} (+${x.leave.overBy})`).join(', ')}
+        </div>
+      )}
+
       <div className="roster-list">
-        {employees.map((emp) => (
+        {employees.map((emp) => {
+          const leave = getAnnualLeaveSummary(emp, records, leaveYear);
+          return (
           <div
             key={emp.id}
             className="emp-card"
@@ -113,9 +144,28 @@ export function EmployeesView({
                   {emp.defaultShift === 'day' ? 'Day 06:00–14:00' : 'Night 14:00–00:00'}
                 </span>
               </div>
+              <div style={{ marginTop: '4px' }}>
+                {leave.allowance === null ? (
+                  <span className="pill slate">Annual {leave.used}d · allowance not set</span>
+                ) : (
+                  <span className={`pill ${leave.over ? 'red' : leave.remaining === 0 ? 'amber' : 'sky'} mono`}>
+                    {leave.over && <AlertTriangle size={11} />}
+                    Annual {leave.used}/{leave.allowance}d
+                    {leave.over ? ` · over ${leave.overBy}` : ` · ${leave.remaining} left`}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={`Schedule for ${emp.name}`}
+                onClick={() => onOpenSchedule(emp)}
+              >
+                <CalendarRange size={16} />
+              </button>
               <button
                 type="button"
                 className="icon-btn"
@@ -126,7 +176,8 @@ export function EmployeesView({
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {editing && (
@@ -134,9 +185,24 @@ export function EmployeesView({
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="sheet-header">
-              <strong style={{ fontSize: '16px' }}>
-                {isNew ? 'Add New Employee' : `Edit ${editing.name}`}
-              </strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <strong style={{ fontSize: '16px' }}>
+                  {isNew ? 'Add New Employee' : `Edit ${editing.name}`}
+                </strong>
+                {!isNew && (
+                  <button
+                    type="button"
+                    className="schedule-btn"
+                    onClick={() => {
+                      const emp = editing;
+                      setEditing(null);
+                      onOpenSchedule(emp);
+                    }}
+                  >
+                    <CalendarRange size={14} /> Schedule
+                  </button>
+                )}
+              </div>
               <button type="button" className="icon-btn" onClick={() => setEditing(null)}>
                 <X size={18} />
               </button>
@@ -206,6 +272,39 @@ export function EmployeesView({
                     Night (14:00–00:00)
                   </button>
                 </div>
+              </div>
+
+              <div>
+                <span className="field-label">Annual Leave Allowance (days / year)</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={365}
+                  step={0.5}
+                  className="input-field mono"
+                  value={annualLeaveDays}
+                  onChange={(e) => setAnnualLeaveDays(e.target.value)}
+                  placeholder="e.g. 10"
+                />
+                <div className="quick-row">
+                  {[5, 10, 15, 20].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      className={`mini-btn mono ${annualLeaveDays === String(d) ? 'active' : ''}`}
+                      onClick={() => setAnnualLeaveDays(String(d))}
+                    >
+                      {d}d
+                    </button>
+                  ))}
+                </div>
+                {!isNew && (
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                    Used in {leaveYear}: {getAnnualLeaveSummary(editing, records, leaveYear).used} days
+                    (counted from Annual Leave records)
+                  </div>
+                )}
               </div>
 
               <div>

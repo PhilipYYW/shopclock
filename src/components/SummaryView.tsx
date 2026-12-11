@@ -71,6 +71,7 @@ export function SummaryView({
   const totalRegHours = stats.reduce((acc, s) => acc + s.regularHours, 0);
   const totalWeekdayOt = stats.reduce((acc, s) => acc + s.weekdayOtHours, 0);
   const totalHolidayOt = stats.reduce((acc, s) => acc + s.holidayOtHours, 0);
+  const totalMeals = stats.reduce((acc, s) => acc + s.meals, 0);
   const totalLateOrAwol = stats.reduce((acc, s) => acc + s.lateCount + s.awolDays, 0);
 
   const handleExportCSV = () => {
@@ -144,6 +145,7 @@ export function SummaryView({
           <span className="kpi-sub mono">
             {totalWeekdayOt.toFixed(1)}w · {totalHolidayOt.toFixed(1)}h
           </span>
+          <span className="kpi-sub">{totalMeals} meals</span>
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Late / AWOL</span>
@@ -211,6 +213,12 @@ export function SummaryView({
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {row.meals > 0 && (
+                  <span className="pill green mono">
+                    Meals {row.meals}
+                    {row.mealOtHours !== row.totalOtHours ? ` · meal OT ${row.mealOtHours}h` : ''}
+                  </span>
+                )}
                 {row.lateCount > 0 && (
                   <span className="pill amber mono">
                     Late {row.lateCount}x ({row.lateMinutes}m)

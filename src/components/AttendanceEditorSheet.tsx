@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { AlertTriangle, CalendarRange, Trash2, X } from 'lucide-react';
 import type { AttendanceRecord, AttendanceStatus, DayConfig, Employee, ShiftType } from '../types/attendance';
 import {
   calculateRecordHours,
@@ -8,15 +8,19 @@ import {
   formatMinutesToHours,
   getDayKind,
   isWorkedStatus,
+  OT_REASON_LABELS,
   SHIFT_DEFINITIONS,
   STATUS_OPTIONS
 } from '../utils/attendanceEngine';
+import { countAnnualLeaveUsed } from '../utils/leave';
 
 interface AttendanceEditorSheetProps {
   dateStr: string;
   employee: Employee;
   existingRecord?: AttendanceRecord;
   dayOverrides: Record<string, DayConfig>;
+  records: Record<string, AttendanceRecord>;
+  onOpenSchedule: (employee: Employee) => void;
   onClose: () => void;
   onSave: (record: AttendanceRecord) => void;
   onDelete: (recordId: string) => void;
@@ -29,6 +33,8 @@ export function AttendanceEditorSheet({
   employee,
   existingRecord,
   dayOverrides,
+  records,
+  onOpenSchedule,
   onClose,
   onSave,
   onDelete
@@ -52,6 +58,17 @@ export function AttendanceEditorSheet({
   const [notes, setNotes] = useState<string>(initial.notes);
 
   const worked = isWorkedStatus(status);
+
+  // Annual leave check for this calendar year (excluding the record being edited)
+  const recordYear = Number(dateStr.slice(0, 4));
+  const usedElsewhere =
+    countAnnualLeaveUsed(records, employee.id, recordYear) -
+    (existingRecord?.status === 'annual_leave' ? 1 : 0);
+  const annualAllowance =
+    typeof employee.annualLeaveDays === 'number' ? employee.annualLeaveDays : null;
+  const annualAfterSave = usedElsewhere + (status === 'annual_leave' ? 1 : 0);
+  const annualOver =
+    status === 'annual_leave' && annualAllowance !== null && annualAfterSave > annualAllowance;
   const isFridayNight = dayInfo.isFriday && shift === 'night';
 
   const previewHours = calculateRecordHours(
@@ -155,6 +172,13 @@ export function AttendanceEditorSheet({
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span className="emp-id-badge mono">{employee.employeeId}</span>
               <strong style={{ fontSize: '16px' }}>{employee.name}</strong>
+              <button
+                type="button"
+                className="schedule-btn"
+                onClick={() => onOpenSchedule(employee)}
+              >
+                <CalendarRange size={14} /> Schedule
+              </button>
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
               {dateStr} · {employee.department}
@@ -219,6 +243,12 @@ export function AttendanceEditorSheet({
                 </button>
               ))}
             </div>
+            {annualOver && (
+              <div className="sched-hint danger" style={{ marginTop: '6px' }}>
+                <AlertTriangle size={14} style={{ verticalAlign: '-2px', marginRight: '4px' }} />
+                Over annual leave allowance: {annualAfterSave} / {annualAllowance} days in {recordYear}
+              </div>
+            )}
           </div>
 
           {/* Worked Hours Section */}
@@ -305,11 +335,23 @@ export function AttendanceEditorSheet({
                 </div>
               </div>
 
+              <div className="meal-row">
+                <span>
+                  OT rule: <strong>{OT_REASON_LABELS[previewHours.otReason]}</strong>
+                  {previewHours.mealOtMinutes !== previewHours.totalOvertimeMinutes && (
+                    <span className="mono"> · meal OT {formatMinutesToHours(previewHours.mealOtMinutes)}</span>
+                  )}
+                </span>
+                <span className={`pill ${previewHours.meals > 0 ? 'green' : 'slate'} mono`}>
+                  Meals {previewHours.meals}
+                </span>
+              </div>
+
               {/* No Paid Break Exception */}
               <div>
                 <span className="field-label">No Paid Break (Unpaid Deduction)</span>
                 <div className="quick-row" style={{ marginTop: 0 }}>
-                  {[0, 15, 30, 45, 60].map((mins) => (
+                  {[0, 30].map((mins) => (
                     <button
                       key={mins}
                       type="button"

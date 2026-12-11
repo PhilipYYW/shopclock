@@ -5,6 +5,7 @@ import type {
   DayConfig,
   DayKindInfo,
   Employee,
+  OtReason,
   ShiftType
 } from '../types/attendance';
 import { getBCHolidayMapForYear } from './bcHolidays';
@@ -183,14 +184,38 @@ export function computeSuggestedPenalties(
   return { lateMinutes, earlyLeaveMinutes };
 }
 
+/** Night shifts starting at or after this time use the "after midnight is OT" rule. */
+export const MIDNIGHT_OT_FROM_MINUTES = 16 * 60;
+
+export const OT_REASON_LABELS: Record<OtReason, string> = {
+  day: 'day',
+  night: 'night',
+  'night-after-midnight': 'night, after midnight',
+  weekend: 'weekend',
+  holiday: 'holiday',
+  'fri-night': 'Fri night'
+};
+
 /**
- * Calculates Regular, Weekday OT, and Holiday OT minutes according to shop rules:
- * - Mon–Thu Day Shift: 06:00–14:00 (8h regular, >8h weekday OT)
- * - Mon–Thu Night Shift: 14:00–00:00 (10h regular, >10h weekday OT)
- * - Friday Day Shift: 06:00–14:00 (8h regular, >8h weekday OT)
- * - Friday Night Shift: No night shift on Friday -> all worked hours are weekday OT
- * - Weekends & BC Stat / Custom Holidays: All worked hours are holiday OT
- * - No unpaid lunch break by default; optional unpaidBreakMinutes subtracted if set
+ * Overtime meals: more than 2h of meal OT earns the 1st meal, then one more meal for every
+ * further 4h started (2–6h = 1, 6–10h = 2, 10–14h = 3, ...).
+ */
+export function computeMeals(mealOtMinutes: number): number {
+  if (mealOtMinutes <= 120) return 0;
+  return Math.ceil((mealOtMinutes - 120) / 240);
+}
+
+/**
+ * Calculates Regular, Weekday OT, Holiday OT and overtime meals according to shop rules
+ * (first matching rule wins):
+ * 1-2. Stat / custom holiday, weekend: all worked hours are holiday OT.
+ *      Meals count only the hours past the normal shift (8h day / 10h night).
+ * 3.   Friday night shift: all worked hours are weekday OT, and every hour counts for meals.
+ * 4.   Night shift clocking in at 16:00 or later: OT = the larger of (hours past 10h) and
+ *      (hours after midnight). Meals count only the hours past 10h.
+ * 5.   Other night shift: hours past 10h.  6. Day shift: hours past 8h.
+ * Optional unpaidBreakMinutes (No Paid Break) is subtracted from the day total first.
+ * A manager OT override replaces the OT figure; for rules 3, 5 and 6 it also drives meals.
  */
 export function calculateRecordHours(
   record: Pick<
@@ -199,6 +224,17 @@ export function calculateRecordHours(
   >,
   dayInfo: DayKindInfo
 ): CalculatedHours {
+  const isNight = record.shift === 'night';
+  const fallbackReason: OtReason = dayInfo.isHoliday
+    ? dayInfo.isWeekend && !dayInfo.isStatHoliday && !dayInfo.isCustomOverride
+      ? 'weekend'
+      : 'holiday'
+    : dayInfo.isFriday && isNight
+    ? 'fri-night'
+    : isNight
+    ? 'night'
+    : 'day';
+
   if (!isWorkedStatus(record.status)) {
     return {
       grossMinutes: 0,
@@ -206,36 +242,53 @@ export function calculateRecordHours(
       regularMinutes: 0,
       weekdayOvertimeMinutes: 0,
       holidayOvertimeMinutes: 0,
-      totalOvertimeMinutes: 0
+      totalOvertimeMinutes: 0,
+      mealOtMinutes: 0,
+      meals: 0,
+      otReason: fallbackReason
     };
   }
 
   const grossMinutes = computeGrossDurationMinutes(record.clockIn, record.clockOut);
   const breakDeduction = Math.max(0, Math.min(grossMinutes, record.unpaidBreakMinutes || 0));
   const workedMinutes = Math.max(0, grossMinutes - breakDeduction);
+  const standardMinutes = SHIFT_DEFINITIONS[record.shift].standardMinutes;
+  const pastStandard = Math.max(0, workedMinutes - standardMinutes);
+  const override =
+    record.overtimeOverrideMinutes !== null && record.overtimeOverrideMinutes !== undefined
+      ? Math.max(0, record.overtimeOverrideMinutes)
+      : null;
 
   let regularMinutes = 0;
   let weekdayOvertimeMinutes = 0;
   let holidayOvertimeMinutes = 0;
+  let mealOtMinutes = 0;
+  let otReason: OtReason = fallbackReason;
 
   if (dayInfo.isHoliday) {
-    holidayOvertimeMinutes =
-      record.overtimeOverrideMinutes !== null && record.overtimeOverrideMinutes !== undefined
-        ? Math.max(0, record.overtimeOverrideMinutes)
-        : workedMinutes;
-  } else if (dayInfo.isFriday && record.shift === 'night') {
-    weekdayOvertimeMinutes =
-      record.overtimeOverrideMinutes !== null && record.overtimeOverrideMinutes !== undefined
-        ? Math.max(0, record.overtimeOverrideMinutes)
-        : workedMinutes;
+    // Rules 1-2
+    holidayOvertimeMinutes = override ?? workedMinutes;
+    mealOtMinutes = pastStandard;
+  } else if (dayInfo.isFriday && isNight) {
+    // Rule 3
+    weekdayOvertimeMinutes = override ?? workedMinutes;
+    mealOtMinutes = weekdayOvertimeMinutes;
+  } else if (isNight && (parseTimeToMinutes(record.clockIn) ?? 0) >= MIDNIGHT_OT_FROM_MINUTES) {
+    // Rule 4: late-start night shift
+    const start = parseTimeToMinutes(record.clockIn) ?? 0;
+    const end = parseTimeToMinutes(record.clockOut) ?? 0;
+    const crossesMidnight = end < start;
+    const afterMidnight = crossesMidnight ? Math.min(end, workedMinutes) : 0;
+    const autoOt = Math.min(workedMinutes, Math.max(pastStandard, afterMidnight));
+    weekdayOvertimeMinutes = override ?? autoOt;
+    regularMinutes = Math.max(0, workedMinutes - autoOt);
+    mealOtMinutes = pastStandard;
+    if (afterMidnight > pastStandard) otReason = 'night-after-midnight';
   } else {
-    const standardMinutes = SHIFT_DEFINITIONS[record.shift].standardMinutes;
+    // Rules 5-6
     regularMinutes = Math.min(workedMinutes, standardMinutes);
-    const autoOt = Math.max(0, workedMinutes - standardMinutes);
-    weekdayOvertimeMinutes =
-      record.overtimeOverrideMinutes !== null && record.overtimeOverrideMinutes !== undefined
-        ? Math.max(0, record.overtimeOverrideMinutes)
-        : autoOt;
+    weekdayOvertimeMinutes = override ?? pastStandard;
+    mealOtMinutes = weekdayOvertimeMinutes;
   }
 
   return {
@@ -244,7 +297,10 @@ export function calculateRecordHours(
     regularMinutes,
     weekdayOvertimeMinutes,
     holidayOvertimeMinutes,
-    totalOvertimeMinutes: weekdayOvertimeMinutes + holidayOvertimeMinutes
+    totalOvertimeMinutes: weekdayOvertimeMinutes + holidayOvertimeMinutes,
+    mealOtMinutes,
+    meals: computeMeals(mealOtMinutes),
+    otReason
   };
 }
 

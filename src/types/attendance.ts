@@ -32,6 +32,7 @@ export interface Employee {
   defaultShift: ShiftType;
   active: boolean;
   createdAt: string;
+  annualLeaveDays?: number; // Annual leave allowance per calendar year (manager entered)
 }
 
 export interface AttendanceRecord {
@@ -57,7 +58,15 @@ export interface CalculatedHours {
   weekdayOvertimeMinutes: number;
   holidayOvertimeMinutes: number;
   totalOvertimeMinutes: number;
+  /** OT hours used to count overtime meals (can differ from OT, see OT & Meals rules) */
+  mealOtMinutes: number;
+  /** number of overtime meals earned this day */
+  meals: number;
+  /** why the hours count as OT: day, night, night-after-midnight, weekend, holiday, fri-night */
+  otReason: OtReason;
 }
+
+export type OtReason = 'day' | 'night' | 'night-after-midnight' | 'weekend' | 'holiday' | 'fri-night';
 
 export interface DayKindInfo {
   date: string;

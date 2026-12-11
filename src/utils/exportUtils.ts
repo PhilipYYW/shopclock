@@ -1,5 +1,11 @@
 import type { AttendanceRecord, DayConfig, Employee } from '../types/attendance';
-import { calculateRecordHours, getDayKind, isWorkedStatus, STATUS_MAP } from './attendanceEngine';
+import {
+  calculateRecordHours,
+  getDayKind,
+  isWorkedStatus,
+  OT_REASON_LABELS,
+  STATUS_MAP
+} from './attendanceEngine';
 import { formatDateISO } from './bcHolidays';
 
 export interface EmployeeMonthlyStats {
@@ -9,6 +15,8 @@ export interface EmployeeMonthlyStats {
   weekdayOtHours: number;
   holidayOtHours: number;
   totalOtHours: number;
+  mealOtHours: number;
+  meals: number;
   totalWorkedHours: number;
   lateCount: number;
   lateMinutes: number;
@@ -39,6 +47,8 @@ export function computeMonthlySummary(
     let weekdayOtMin = 0;
     let holidayOtMin = 0;
     let totalWorkedMin = 0;
+    let mealOtMin = 0;
+    let meals = 0;
     let lateCount = 0;
     let lateMinutes = 0;
     let earlyLeaveCount = 0;
@@ -66,6 +76,8 @@ export function computeMonthlySummary(
         weekdayOtMin += hours.weekdayOvertimeMinutes;
         holidayOtMin += hours.holidayOvertimeMinutes;
         totalWorkedMin += hours.workedMinutes;
+        mealOtMin += hours.mealOtMinutes;
+        meals += hours.meals;
         unpaidBreakMinutes += rec.unpaidBreakMinutes || 0;
 
         if (rec.lateMinutes > 0 || rec.status === 'late' || rec.status === 'late_early') {
@@ -118,6 +130,8 @@ export function computeMonthlySummary(
       weekdayOtHours: toHours(weekdayOtMin),
       holidayOtHours: toHours(holidayOtMin),
       totalOtHours: toHours(weekdayOtMin + holidayOtMin),
+      mealOtHours: toHours(mealOtMin),
+      meals,
       totalWorkedHours: toHours(totalWorkedMin),
       lateCount,
       lateMinutes,
@@ -166,6 +180,8 @@ export function buildMonthlySummaryCSV(
       'Weekday OT Hours',
       'Holiday OT Hours',
       'Total OT Hours',
+      'Meal OT Hours',
+      'Meals',
       'Total Worked Hours',
       'Late Count',
       'Late Minutes',
@@ -194,6 +210,8 @@ export function buildMonthlySummaryCSV(
         row.weekdayOtHours,
         row.holidayOtHours,
         row.totalOtHours,
+        row.mealOtHours,
+        row.meals,
         row.totalWorkedHours,
         row.lateCount,
         row.lateMinutes,
@@ -227,6 +245,9 @@ export function buildMonthlySummaryCSV(
       'Regular Hours',
       'Weekday OT Hours',
       'Holiday OT Hours',
+      'OT Rule',
+      'Meal OT Hours',
+      'Meals',
       'Late (min)',
       'Early Leave (min)',
       'Notes'
@@ -261,6 +282,9 @@ export function buildMonthlySummaryCSV(
           (hrs.regularMinutes / 60).toFixed(2),
           (hrs.weekdayOvertimeMinutes / 60).toFixed(2),
           (hrs.holidayOvertimeMinutes / 60).toFixed(2),
+          isWorkedStatus(rec.status) ? csvCell(OT_REASON_LABELS[hrs.otReason]) : '',
+          (hrs.mealOtMinutes / 60).toFixed(2),
+          hrs.meals,
           rec.lateMinutes || 0,
           rec.earlyLeaveMinutes || 0,
           csvCell(rec.notes || '')

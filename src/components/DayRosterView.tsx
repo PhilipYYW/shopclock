@@ -219,6 +219,9 @@ export function DayRosterView({
                           {hours.regularMinutes === 0 && hours.totalOvertimeMinutes === 0
                             ? '0h'
                             : ''}
+                          {hours.meals > 0
+                            ? ` · ${hours.meals} meal${hours.meals > 1 ? 's' : ''}`
+                            : ''}
                         </span>
                       ) : (
                         <span className="emp-hours">Non-worked</span>

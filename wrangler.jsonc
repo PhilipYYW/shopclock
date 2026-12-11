@@ -1,0 +1,26 @@
+{
+  // Cloudflare Worker config for ShopClock (static app + sync API)
+  "name": "shopclock",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  // Build the React app before every deploy (Cloudflare runs this when it deploys from GitHub)
+  "build": {
+    "command": "npm run build"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shopclock-db",
+      "database_id": "e468f9a9-3fff-4ecb-a7e9-b0dd9177d535"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

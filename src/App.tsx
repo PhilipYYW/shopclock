@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, CalendarDays, Moon, Sun, Users } from 'lucide-react';
+import { BarChart3, CalendarDays, Cloud, CloudOff, Moon, RefreshCw, Sun, Users } from 'lucide-react';
 import { AttendanceEditorSheet } from './components/AttendanceEditorSheet';
 import { CalendarView } from './components/CalendarView';
 import { DayOverrideSheet } from './components/DayOverrideSheet';
 import { DayRosterView } from './components/DayRosterView';
+import { EmployeeScheduleView } from './components/EmployeeScheduleView';
 import { EmployeesView } from './components/EmployeesView';
 import { SummaryView } from './components/SummaryView';
-import type { AttendanceRecord, DayConfig, Employee, ThemeMode } from './types/attendance';
+import { SyncSheet } from './components/SyncSheet';
+import type { AttendanceRecord, AttendanceStatus, DayConfig, Employee, ThemeMode } from './types/attendance';
 import { createDefaultRecordForEmployee, getDayKind } from './utils/attendanceEngine';
 import {
   loadAppState,
@@ -15,6 +17,7 @@ import {
   saveThemeMode,
   type PersistedState
 } from './utils/storage';
+import { useCloudSync } from './utils/useCloudSync';
 
 type MainTab = 'calendar' | 'summary' | 'crew';
 
@@ -29,7 +32,10 @@ export function App() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [showDayOverride, setShowDayOverride] = useState(false);
+  const [scheduleEmployee, setScheduleEmployee] = useState<Employee | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [showSync, setShowSync] = useState(false);
+  const sync = useCloudSync(state, setState, setToast);
 
   useEffect(() => {
     saveAppState(state);
@@ -135,6 +141,35 @@ export function App() {
     setToast('Employee removed');
   };
 
+  const openSchedule = (emp: Employee) => {
+    setEditingEmployee(null);
+    setScheduleEmployee(emp);
+  };
+
+  /** Applies (or clears, when status is null) a leave/status for one employee on one day. */
+  const handleScheduleApply = (emp: Employee, dateStr: string, status: AttendanceStatus | null) => {
+    const key = `${dateStr}__${emp.id}`;
+    setState((prev) => {
+      const nextRecords = { ...prev.records };
+      if (status === null) {
+        delete nextRecords[key];
+      } else {
+        const dayInfo = getDayKind(dateStr, prev.dayOverrides);
+        const base = nextRecords[key] ?? createDefaultRecordForEmployee(dateStr, emp, dayInfo);
+        nextRecords[key] = {
+          ...base,
+          status,
+          unpaidBreakMinutes: 0,
+          lateMinutes: 0,
+          earlyLeaveMinutes: 0,
+          overtimeOverrideMinutes: null,
+          updatedAt: new Date().toISOString()
+        };
+      }
+      return { ...prev, records: nextRecords };
+    });
+  };
+
   const handleJumpFromMatrix = (dateStr: string) => {
     const [y, m] = dateStr.split('-').map(Number);
     setViewYear(y);
@@ -150,19 +185,42 @@ export function App() {
           <div className="brand-badge mono">SC</div>
           <div>
             <div className="brand-title">ShopClock</div>
-            <div className="brand-sub">BC Metal Shop Attendance</div>
+            <div className="brand-sub">SEM | Delta</div>
           </div>
         </div>
 
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Toggle light/dark theme"
-          onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-        >
-          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-        </button>
+        <div style={{ display: 'flex', gap: '6px' }}>
+          <button
+            type="button"
+            className={`icon-btn sync-btn ${sync.status}`}
+            aria-label="Cloud sync"
+            onClick={() => setShowSync(true)}
+          >
+            {sync.status === 'syncing' ? (
+              <RefreshCw size={16} className="spin" />
+            ) : sync.status === 'synced' ? (
+              <Cloud size={16} />
+            ) : (
+              <CloudOff size={16} />
+            )}
+            <span>
+              {!sync.signedIn
+                ? 'Sign in'
+                : sync.status === 'synced' || sync.status === 'syncing'
+                ? 'Synced'
+                : 'Offline'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Toggle light/dark theme"
+            onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          >
+            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+        </div>
       </header>
 
       {toast && <div className="toast">{toast}</div>}
@@ -211,6 +269,8 @@ export function App() {
         {activeTab === 'crew' && (
           <EmployeesView
             employees={state.employees}
+            records={state.records}
+            onOpenSchedule={openSchedule}
             onSaveEmployee={handleSaveEmployee}
             onDeleteEmployee={handleDeleteEmployee}
           />
@@ -262,10 +322,28 @@ export function App() {
           employee={editingEmployee}
           existingRecord={state.records[`${selectedDate}__${editingEmployee.id}`]}
           dayOverrides={state.dayOverrides}
+          records={state.records}
+          onOpenSchedule={openSchedule}
           onClose={() => setEditingEmployee(null)}
           onSave={handleSaveRecord}
           onDelete={handleDeleteRecord}
         />
+      )}
+
+      {scheduleEmployee && (
+        <EmployeeScheduleView
+          employee={state.employees.find((e) => e.id === scheduleEmployee.id) ?? scheduleEmployee}
+          records={state.records}
+          dayOverrides={state.dayOverrides}
+          initialYear={selectedDate ? Number(selectedDate.slice(0, 4)) : viewYear}
+          initialMonthIndex={selectedDate ? Number(selectedDate.slice(5, 7)) - 1 : viewMonth}
+          onApply={(dateStr, status) => handleScheduleApply(scheduleEmployee, dateStr, status)}
+          onClose={() => setScheduleEmployee(null)}
+        />
+      )}
+
+      {showSync && (
+        <SyncSheet sync={sync} onClose={() => setShowSync(false)} onNotify={(m) => setToast(m)} />
       )}
 
       {selectedDate && showDayOverride && (

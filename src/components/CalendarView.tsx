@@ -56,6 +56,7 @@ export function CalendarView({
   // Monthly KPI totals
   let monthWorkedMin = 0;
   let monthOtMin = 0;
+  let monthMeals = 0;
   let monthAlertCount = 0;
 
   for (let day = 1; day <= daysInMonth; day++) {
@@ -67,6 +68,7 @@ export function CalendarView({
       const hrs = calculateRecordHours(rec, dayInfo);
       monthWorkedMin += hrs.workedMinutes;
       monthOtMin += hrs.totalOvertimeMinutes;
+      monthMeals += hrs.meals;
       if (
         rec.status === 'late' ||
         rec.status === 'early_leave' ||
@@ -130,7 +132,9 @@ export function CalendarView({
           <span className="kpi-value mono" style={{ color: 'var(--accent-text)' }}>
             {formatMinutesToHours(monthOtMin)}
           </span>
-          <span className="kpi-sub">Worked {formatMinutesToHours(monthWorkedMin)}</span>
+          <span className="kpi-sub">
+            Worked {formatMinutesToHours(monthWorkedMin)} · {monthMeals} meals
+          </span>
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Alerts</span>

@@ -1168,3 +1168,80 @@ button {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
 }
+
+/* ---------- Crew import ---------- */
+.import-text {
+  width: 100%;
+  min-height: 120px;
+  font-size: 12px;
+  white-space: pre;
+  resize: vertical;
+}
+.import-file,
+.import-cols {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.import-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 13px;
+}
+.import-row.error {
+  border-color: var(--red);
+}
+.import-line {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding-top: 3px;
+  min-width: 26px;
+}
+.import-main {
+  flex: 1;
+  min-width: 0;
+}
+.import-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+.import-error {
+  color: var(--red);
+  font-weight: 700;
+}
+.import-warn {
+  font-size: 11px;
+  color: var(--amber, #f59e0b);
+  margin-top: 2px;
+}
+.import-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.import-check input {
+  margin-top: 2px;
+}
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

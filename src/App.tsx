@@ -5,6 +5,8 @@ import { CalendarView } from './components/CalendarView';
 import { DayOverrideSheet } from './components/DayOverrideSheet';
 import { DayRosterView } from './components/DayRosterView';
 import { EmployeeScheduleView } from './components/EmployeeScheduleView';
+import { EmployeeImportSheet } from './components/EmployeeImportSheet';
+import { applyImportPlan, type ImportPlan } from './utils/employeeImport';
 import { EmployeesView } from './components/EmployeesView';
 import { SummaryView } from './components/SummaryView';
 import { SyncSheet } from './components/SyncSheet';
@@ -13,11 +15,14 @@ import { createDefaultRecordForEmployee, getDayKind } from './utils/attendanceEn
 import {
   loadAppState,
   loadThemeMode,
+  SAMPLE_EMPLOYEES,
   saveAppState,
   saveThemeMode,
   type PersistedState
 } from './utils/storage';
 import { useCloudSync } from './utils/useCloudSync';
+
+const SAMPLE_IDS = SAMPLE_EMPLOYEES.map((e) => e.id);
 
 type MainTab = 'calendar' | 'summary' | 'crew';
 
@@ -33,6 +38,7 @@ export function App() {
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [showDayOverride, setShowDayOverride] = useState(false);
   const [scheduleEmployee, setScheduleEmployee] = useState<Employee | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [showSync, setShowSync] = useState(false);
   const sync = useCloudSync(state, setState, setToast);
@@ -139,6 +145,16 @@ export function App() {
       employees: prev.employees.filter((e) => e.id !== id)
     }));
     setToast('Employee removed');
+  };
+
+  const handleImportEmployees = (plan: ImportPlan, removeSamples: boolean) => {
+    setState((prev) => ({ ...prev, employees: applyImportPlan(prev.employees, plan, removeSamples) }));
+    const removed = removeSamples ? plan.removableSamples.length : 0;
+    setToast(
+      `Imported: ${plan.counts.new} new, ${plan.counts.update} updated` +
+        (removed ? `, ${removed} samples removed` : '')
+    );
+    setImportOpen(false);
   };
 
   const openSchedule = (emp: Employee) => {
@@ -273,6 +289,7 @@ export function App() {
             onOpenSchedule={openSchedule}
             onSaveEmployee={handleSaveEmployee}
             onDeleteEmployee={handleDeleteEmployee}
+            onOpenImport={() => setImportOpen(true)}
           />
         )}
       </main>
@@ -327,6 +344,16 @@ export function App() {
           onClose={() => setEditingEmployee(null)}
           onSave={handleSaveRecord}
           onDelete={handleDeleteRecord}
+        />
+      )}
+
+      {importOpen && (
+        <EmployeeImportSheet
+          employees={state.employees}
+          records={state.records}
+          sampleIds={SAMPLE_IDS}
+          onImport={handleImportEmployees}
+          onClose={() => setImportOpen(false)}
         />
       )}
 

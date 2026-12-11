@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, CalendarRange, Edit3, Plus, Trash2, UserCheck, UserX, X } from 'lucide-react';
+import { AlertTriangle, CalendarRange, Edit3, FileUp, Plus, Trash2, UserCheck, UserX, X } from 'lucide-react';
 import type { AttendanceRecord, Employee, ShiftType } from '../types/attendance';
 import { getAnnualLeaveSummary } from '../utils/leave';
 
@@ -9,6 +9,7 @@ interface EmployeesViewProps {
   onOpenSchedule: (employee: Employee) => void;
   onSaveEmployee: (emp: Employee) => void;
   onDeleteEmployee: (id: string) => void;
+  onOpenImport: () => void;
 }
 
 const DEPT_PRESETS = [
@@ -26,7 +27,8 @@ export function EmployeesView({
   records,
   onOpenSchedule,
   onSaveEmployee,
-  onDeleteEmployee
+  onDeleteEmployee,
+  onOpenImport
 }: EmployeesViewProps) {
   const leaveYear = new Date().getFullYear();
   const [editing, setEditing] = useState<Employee | null>(null);
@@ -104,14 +106,24 @@ export function EmployeesView({
             {employees.filter((e) => e.active).length} active · {employees.length} total
           </div>
         </div>
-        <button
-          type="button"
-          className="btn-primary"
-          style={{ width: 'auto', padding: '8px 14px' }}
-          onClick={openNew}
-        >
-          <Plus size={18} /> Add Crew
-        </button>
+        <div style={{ display: 'flex', gap: '6px' }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ width: 'auto', padding: '8px 12px', whiteSpace: 'nowrap' }}
+            onClick={onOpenImport}
+          >
+            <FileUp size={16} /> Import
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ width: 'auto', padding: '8px 14px', whiteSpace: 'nowrap' }}
+            onClick={openNew}
+          >
+            <Plus size={18} /> Add
+          </button>
+        </div>
       </div>
 
       {overLimit.length > 0 && (

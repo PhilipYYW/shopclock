@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, CalendarRange, Edit3, FileUp, Plus, Trash2, UserCheck, UserX, X } from 'lucide-react';
 import type { AttendanceRecord, Employee, ShiftType } from '../types/attendance';
-import { getAnnualLeaveSummary } from '../utils/leave';
+import { ALLOWANCE_KINDS, ALLOWANCE_LABELS, countWcbDays, getLeaveSummary, type AllowanceKind } from '../utils/leave';
 
 interface EmployeesViewProps {
   employees: Employee[];
@@ -40,10 +40,17 @@ export function EmployeesView({
   const [defaultShift, setDefaultShift] = useState<ShiftType>('day');
   const [active, setActive] = useState(true);
   const [annualLeaveDays, setAnnualLeaveDays] = useState('');
+  const [familyDayDays, setFamilyDayDays] = useState('');
 
-  const overLimit = employees
-    .map((emp) => ({ emp, leave: getAnnualLeaveSummary(emp, records, leaveYear) }))
-    .filter((x) => x.leave.over);
+  const overLimit = employees.flatMap((emp) =>
+    ALLOWANCE_KINDS.map((kind) => ({ emp, kind, leave: getLeaveSummary(emp, records, leaveYear, kind) })).filter(
+      (x) => x.leave.over
+    )
+  );
+  const parseAllowance = (text: string): number | undefined => {
+    const n = Number(text);
+    return text.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : undefined;
+  };
 
   const openNew = () => {
     const nextNum = 101 + employees.length;
@@ -63,6 +70,7 @@ export function EmployeesView({
     setDefaultShift('day');
     setActive(true);
     setAnnualLeaveDays('');
+    setFamilyDayDays('');
   };
 
   const openEdit = (emp: Employee) => {
@@ -76,15 +84,11 @@ export function EmployeesView({
     setAnnualLeaveDays(
       typeof emp.annualLeaveDays === 'number' ? String(emp.annualLeaveDays) : ''
     );
+    setFamilyDayDays(typeof emp.familyDayDays === 'number' ? String(emp.familyDayDays) : '');
   };
 
   const handleSave = () => {
     if (!editing || !name.trim() || !empIdCode.trim()) return;
-    const parsedAllowance = Number(annualLeaveDays);
-    const allowance =
-      annualLeaveDays.trim() !== '' && Number.isFinite(parsedAllowance) && parsedAllowance >= 0
-        ? parsedAllowance
-        : undefined;
     onSaveEmployee({
       ...editing,
       employeeId: empIdCode.trim().toUpperCase(),
@@ -92,7 +96,8 @@ export function EmployeesView({
       department: department.trim() || 'Shop Floor',
       defaultShift,
       active,
-      annualLeaveDays: allowance
+      annualLeaveDays: parseAllowance(annualLeaveDays),
+      familyDayDays: parseAllowance(familyDayDays)
     });
     setEditing(null);
   };
@@ -129,14 +134,14 @@ export function EmployeesView({
       {overLimit.length > 0 && (
         <div className="sched-hint danger">
           <AlertTriangle size={14} style={{ verticalAlign: '-2px', marginRight: '4px' }} />
-          {overLimit.length} crew over annual leave allowance ({leaveYear}):{' '}
-          {overLimit.map((x) => `${x.emp.name} (+${x.leave.overBy})`).join(', ')}
+          {overLimit.length} over leave allowance ({leaveYear}):{' '}
+          {overLimit.map((x) => `${x.emp.name} ${ALLOWANCE_LABELS[x.kind]} (+${x.leave.overBy})`).join(', ')}
         </div>
       )}
 
       <div className="roster-list">
         {employees.map((emp) => {
-          const leave = getAnnualLeaveSummary(emp, records, leaveYear);
+          const wcb = countWcbDays(records, emp.id, leaveYear);
           return (
           <div
             key={emp.id}
@@ -156,16 +161,26 @@ export function EmployeesView({
                   {emp.defaultShift === 'day' ? 'Day 06:00–14:00' : 'Night 14:00–00:00'}
                 </span>
               </div>
-              <div style={{ marginTop: '4px' }}>
-                {leave.allowance === null ? (
-                  <span className="pill slate">Annual {leave.used}d · allowance not set</span>
-                ) : (
-                  <span className={`pill ${leave.over ? 'red' : leave.remaining === 0 ? 'amber' : 'sky'} mono`}>
-                    {leave.over && <AlertTriangle size={11} />}
-                    Annual {leave.used}/{leave.allowance}d
-                    {leave.over ? ` · over ${leave.overBy}` : ` · ${leave.remaining} left`}
-                  </span>
-                )}
+              <div style={{ marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                {ALLOWANCE_KINDS.map((kind) => {
+                  const leave = getLeaveSummary(emp, records, leaveYear, kind);
+                  const label = ALLOWANCE_LABELS[kind];
+                  return leave.allowance === null ? (
+                    <span key={kind} className="pill slate">
+                      {label} {leave.used}d · not set
+                    </span>
+                  ) : (
+                    <span
+                      key={kind}
+                      className={`pill ${leave.over ? 'red' : leave.remaining === 0 ? 'amber' : kind === 'family_day' ? 'purple' : 'sky'} mono`}
+                    >
+                      {leave.over && <AlertTriangle size={11} />}
+                      {label} {leave.used}/{leave.allowance}d
+                      {leave.over ? ` · over ${leave.overBy}` : ` · ${leave.remaining} left`}
+                    </span>
+                  );
+                })}
+                {wcb > 0 && <span className="pill orange mono">WCB {wcb}d</span>}
               </div>
             </div>
 
@@ -286,38 +301,51 @@ export function EmployeesView({
                 </div>
               </div>
 
-              <div>
-                <span className="field-label">Annual Leave Allowance (days / year)</span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  max={365}
-                  step={0.5}
-                  className="input-field mono"
-                  value={annualLeaveDays}
-                  onChange={(e) => setAnnualLeaveDays(e.target.value)}
-                  placeholder="e.g. 10"
-                />
-                <div className="quick-row">
-                  {[5, 10, 15, 20].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      className={`mini-btn mono ${annualLeaveDays === String(d) ? 'active' : ''}`}
-                      onClick={() => setAnnualLeaveDays(String(d))}
-                    >
-                      {d}d
-                    </button>
-                  ))}
-                </div>
-                {!isNew && (
-                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                    Used in {leaveYear}: {getAnnualLeaveSummary(editing, records, leaveYear).used} days
-                    (counted from Annual Leave records)
+              {([
+                ['annual_leave', 'Vacation', annualLeaveDays, setAnnualLeaveDays, [5, 10, 15, 20]],
+                ['family_day', 'Family Day', familyDayDays, setFamilyDayDays, [1, 2, 3]]
+              ] as [AllowanceKind, string, string, (v: string) => void, number[]][]).map(
+                ([kind, label, value, setValue, quick]) => (
+                  <div key={kind}>
+                    <span className="field-label">{label} Allowance (days / year)</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      max={365}
+                      step={0.5}
+                      className="input-field mono"
+                      value={value}
+                      onChange={(e) => setValue(e.target.value)}
+                      placeholder={`e.g. ${quick[0]}`}
+                    />
+                    <div className="quick-row">
+                      {quick.map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          className={`mini-btn mono ${value === String(d) ? 'active' : ''}`}
+                          onClick={() => setValue(String(d))}
+                        >
+                          {d}d
+                        </button>
+                      ))}
+                    </div>
+                    {!isNew && editing && (
+                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                        Used in {leaveYear}: {getLeaveSummary(editing, records, leaveYear, kind).used} days
+                        (counted from {label} records)
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                )
+              )}
+              {!isNew && editing && (
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  WorkSafe (WCB) {leaveYear}: {countWcbDays(records, editing.id, leaveYear)} days — no allowance, days are
+                  only counted.
+                </div>
+              )}
 
               <div>
                 <span className="field-label">Employment Status</span>

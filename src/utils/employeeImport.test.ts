@@ -42,6 +42,14 @@ describe('employee import', () => {
     expect(plan.rows[0].employee).toMatchObject({ employeeId: 'S-010', name: 'Amy', department: 'QC', defaultShift: 'night', annualLeaveDays: 8 });
   });
 
+  it('reads a Family Day column and keeps it when blank', () => {
+    const plan = buildImportPlan('ID,Name,Vacation,Family Day\nS-001,王小明,,\nS-050,Zed,10,1', existing, {});
+    expect(plan.rows[1].employee).toMatchObject({ annualLeaveDays: 10, familyDayDays: 1 });
+    const withFd = [{ ...existing[2], familyDayDays: 2 }];
+    const again = buildImportPlan('ID,Name,Family Day\nS-001,王小明,', withFd, {});
+    expect(again.rows[0].employee!.familyDayDays).toBe(2);
+  });
+
   it('flags missing fields, duplicates and bad values', () => {
     const text = 'Employee ID,Name,Shift,Annual Leave\nS-1,,Day,5\nS-2,Bo,Day,5\ns-2,Bo again,Day,5\nS-3,Cy,rotating,abc\n';
     const plan = buildImportPlan(text, existing, {});

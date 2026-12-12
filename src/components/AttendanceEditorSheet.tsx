@@ -12,7 +12,7 @@ import {
   SHIFT_DEFINITIONS,
   STATUS_OPTIONS
 } from '../utils/attendanceEngine';
-import { countAnnualLeaveUsed } from '../utils/leave';
+import { allowanceOf, ALLOWANCE_LABELS, countStatusDays, type AllowanceKind } from '../utils/leave';
 
 interface AttendanceEditorSheetProps {
   dateStr: string;
@@ -61,14 +61,15 @@ export function AttendanceEditorSheet({
 
   // Annual leave check for this calendar year (excluding the record being edited)
   const recordYear = Number(dateStr.slice(0, 4));
-  const usedElsewhere =
-    countAnnualLeaveUsed(records, employee.id, recordYear) -
-    (existingRecord?.status === 'annual_leave' ? 1 : 0);
-  const annualAllowance =
-    typeof employee.annualLeaveDays === 'number' ? employee.annualLeaveDays : null;
-  const annualAfterSave = usedElsewhere + (status === 'annual_leave' ? 1 : 0);
-  const annualOver =
-    status === 'annual_leave' && annualAllowance !== null && annualAfterSave > annualAllowance;
+  const allowanceKind: AllowanceKind | null =
+    status === 'annual_leave' || status === 'family_day' ? status : null;
+  const annualAllowance = allowanceKind ? allowanceOf(employee, allowanceKind) : null;
+  const annualAfterSave = allowanceKind
+    ? countStatusDays(records, employee.id, recordYear, allowanceKind) -
+      (existingRecord?.status === allowanceKind ? 1 : 0) +
+      1
+    : 0;
+  const annualOver = allowanceKind !== null && annualAllowance !== null && annualAfterSave > annualAllowance;
   const isFridayNight = dayInfo.isFriday && shift === 'night';
 
   const previewHours = calculateRecordHours(
@@ -246,7 +247,7 @@ export function AttendanceEditorSheet({
             {annualOver && (
               <div className="sched-hint danger" style={{ marginTop: '6px' }}>
                 <AlertTriangle size={14} style={{ verticalAlign: '-2px', marginRight: '4px' }} />
-                Over annual leave allowance: {annualAfterSave} / {annualAllowance} days in {recordYear}
+                Over {allowanceKind ? ALLOWANCE_LABELS[allowanceKind] : ''} allowance: {annualAfterSave} / {annualAllowance} days in {recordYear}
               </div>
             )}
           </div>

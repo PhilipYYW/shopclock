@@ -59,3 +59,26 @@ describe('annual leave', () => {
     expect(s.over).toBe(false);
   });
 });
+
+import { countWcbDays, getLeaveSummary } from './leave';
+
+describe('Vacation / Family Day / WCB', () => {
+  const emp = { id: 'e1', employeeId: 'S-1', name: 'A', department: 'X', defaultShift: 'day', active: true, createdAt: '', annualLeaveDays: 10, familyDayDays: 1 } as never;
+  const rec = (date: string, status: string) => ({ id: `${date}__e1`, date, employeeId: 'e1', status }) as never;
+  const records = {
+    a: rec('2026-03-02', 'annual_leave'),
+    b: rec('2026-03-03', 'family_day'),
+    c: rec('2026-03-04', 'family_day'),
+    d: rec('2026-03-05', 'work_injury'),
+    e: rec('2025-12-31', 'family_day')
+  } as never;
+
+  it('tracks each allowance separately and per calendar year', () => {
+    expect(getLeaveSummary(emp, records, 2026, 'annual_leave')).toMatchObject({ used: 1, remaining: 9, over: false });
+    expect(getLeaveSummary(emp, records, 2026, 'family_day')).toMatchObject({ used: 2, over: true, overBy: 1 });
+  });
+
+  it('counts WCB days with no limit', () => {
+    expect(countWcbDays(records, 'e1', 2026)).toBe(1);
+  });
+});

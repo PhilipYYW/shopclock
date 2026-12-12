@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Eraser, X } from 'lucide-reac
 import type { AttendanceRecord, AttendanceStatus, DayConfig, Employee } from '../types/attendance';
 import { getDayKind, STATUS_MAP, STATUS_OPTIONS } from '../utils/attendanceEngine';
 import { formatDateISO } from '../utils/bcHolidays';
-import { getAnnualLeaveSummary } from '../utils/leave';
+import { ALLOWANCE_KINDS, ALLOWANCE_LABELS, countWcbDays, getLeaveSummary, type AllowanceKind } from '../utils/leave';
 
 interface EmployeeScheduleViewProps {
   employee: Employee;
@@ -54,7 +54,8 @@ export function EmployeeScheduleView({
   const firstWeekday = new Date(year, monthIndex, 1).getDay();
   const now = new Date();
   const todayISO = formatDateISO(now.getFullYear(), now.getMonth(), now.getDate());
-  const leave = getAnnualLeaveSummary(employee, records, year);
+  const balances = ALLOWANCE_KINDS.map((kind) => ({ kind, leave: getLeaveSummary(employee, records, year, kind) }));
+  const wcbDays = countWcbDays(records, employee.id, year);
 
   const changeMonth = (delta: number) => {
     const next = new Date(year, monthIndex + delta, 1);
@@ -86,9 +87,10 @@ export function EmployeeScheduleView({
       return;
     }
 
-    if (brush === 'annual_leave' && leave.allowance !== null && leave.used + 1 > leave.allowance) {
+    const brushLeave = balances.find((b) => b.kind === brush)?.leave;
+    if (brushLeave && brushLeave.allowance !== null && brushLeave.used + 1 > brushLeave.allowance) {
       setHint(
-        `Over annual allowance: ${leave.used + 1} / ${leave.allowance} days used in ${year}`
+        `Over ${ALLOWANCE_LABELS[brush as AllowanceKind]} allowance: ${brushLeave.used + 1} / ${brushLeave.allowance} days used in ${year}`
       );
     } else {
       setHint(null);
@@ -130,29 +132,34 @@ export function EmployeeScheduleView({
         </div>
 
         <div className="sheet-body">
-          <div className={`leave-balance ${leave.over ? 'over' : ''}`}>
-            <div>
-              <span className="field-label" style={{ margin: 0 }}>
-                Annual Leave {year}
-              </span>
-              <strong className="mono" style={{ fontSize: '18px' }}>
-                {leave.allowance === null
-                  ? `${leave.used} days used`
-                  : `${leave.used} / ${leave.allowance} days`}
-              </strong>
-            </div>
-            <div style={{ textAlign: 'right', fontSize: '12px', fontWeight: 700 }}>
-              {leave.allowance === null ? (
-                <span style={{ color: 'var(--text-secondary)' }}>Set allowance in Crew</span>
-              ) : leave.over ? (
-                <span style={{ color: 'var(--red)', display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
-                  <AlertTriangle size={14} /> Over by {leave.overBy}
+          {balances.map(({ kind, leave }) => (
+            <div key={kind} className={`leave-balance ${leave.over ? 'over' : ''}`}>
+              <div>
+                <span className="field-label" style={{ margin: 0 }}>
+                  {ALLOWANCE_LABELS[kind]} {year}
                 </span>
-              ) : (
-                <span style={{ color: 'var(--green)' }}>{leave.remaining} left</span>
-              )}
+                <strong className="mono" style={{ fontSize: '18px' }}>
+                  {leave.allowance === null
+                    ? `${leave.used} days used`
+                    : `${leave.used} / ${leave.allowance} days`}
+                </strong>
+              </div>
+              <div style={{ textAlign: 'right', fontSize: '12px', fontWeight: 700 }}>
+                {leave.allowance === null ? (
+                  <span style={{ color: 'var(--text-secondary)' }}>Set allowance in Crew</span>
+                ) : leave.over ? (
+                  <span style={{ color: 'var(--red)', display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+                    <AlertTriangle size={14} /> Over by {leave.overBy}
+                  </span>
+                ) : (
+                  <span style={{ color: 'var(--green)' }}>{leave.remaining} left</span>
+                )}
+              </div>
             </div>
-          </div>
+          ))}
+          {wcbDays > 0 && (
+            <div className="sched-hint">WorkSafe (WCB) {year}: {wcbDays} days taken (no allowance limit)</div>
+          )}
 
           {hint && (
             <div className={`sched-hint ${hint.startsWith('Over') ? 'danger' : ''}`}>{hint}</div>

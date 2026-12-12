@@ -23,7 +23,8 @@ const FIELD_LABELS: Record<ImportField, string> = {
   name: 'Name',
   department: 'Department',
   shift: 'Shift',
-  annualLeave: 'Annual Leave',
+  annualLeave: 'Vacation',
+  familyDay: 'Family Day',
   active: 'Status'
 };
 
@@ -81,13 +82,13 @@ export function EmployeeImportSheet({
           <div className="sched-hint">
             <ClipboardPaste size={14} style={{ verticalAlign: '-2px', marginRight: '4px' }} />
             In Excel, select the table <b>including the header row</b>, press Ctrl+C, then paste below.
-            Columns: Employee ID · Name · Department · Shift (Day/Night) · Annual Leave. Existing
+            Columns: Employee ID · Name · Department · Shift (Day/Night) · Vacation · Family Day. Existing
             crew are matched by Employee ID. Attendance records are never changed.
           </div>
 
           <textarea
             className="input-field import-text mono"
-            placeholder={'Employee ID\tName\tDepartment\tShift\tAnnual Leave\nMF-101\tWang Xiaoming\tCNC Machining\tDay\t10'}
+            placeholder={'Employee ID\tName\tDepartment\tShift\tVacation\tFamily Day\nMF-101\tWang Xiaoming\tCNC Machining\tDay\t10\t1'}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
@@ -139,7 +140,8 @@ export function EmployeeImportSheet({
                           </div>
                           <div className="import-meta">
                             {r.employee.department} · {r.employee.defaultShift === 'day' ? 'Day' : 'Night'}
-                            {r.employee.annualLeaveDays !== undefined && ` · ${r.employee.annualLeaveDays}d leave`}
+                            {r.employee.annualLeaveDays !== undefined && ` · ${r.employee.annualLeaveDays}d vacation`}
+                            {r.employee.familyDayDays !== undefined && ` · ${r.employee.familyDayDays}d family day`}
                             {!r.employee.active && ' · Inactive'}
                           </div>
                           {r.kind === 'update' && r.changes && (

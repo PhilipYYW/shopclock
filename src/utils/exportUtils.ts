@@ -24,6 +24,7 @@ export interface EmployeeMonthlyStats {
   earlyLeaveMinutes: number;
   unpaidBreakMinutes: number;
   annualLeaveDays: number;
+  familyDayDays: number;
   sickLeaveDays: number;
   personalLeaveDays: number;
   wcbDays: number;
@@ -55,6 +56,7 @@ export function computeMonthlySummary(
     let earlyLeaveMinutes = 0;
     let unpaidBreakMinutes = 0;
     let annualLeaveDays = 0;
+    let familyDayDays = 0;
     let sickLeaveDays = 0;
     let personalLeaveDays = 0;
     let wcbDays = 0;
@@ -96,6 +98,9 @@ export function computeMonthlySummary(
         switch (rec.status) {
           case 'annual_leave':
             annualLeaveDays += 1;
+            break;
+          case 'family_day':
+            familyDayDays += 1;
             break;
           case 'sick_leave':
             sickLeaveDays += 1;
@@ -139,6 +144,7 @@ export function computeMonthlySummary(
       earlyLeaveMinutes,
       unpaidBreakMinutes,
       annualLeaveDays,
+      familyDayDays,
       sickLeaveDays,
       personalLeaveDays,
       wcbDays,
@@ -188,7 +194,8 @@ export function buildMonthlySummaryCSV(
       'Early Leave Count',
       'Early Leave Minutes',
       'Unpaid Break (min)',
-      'Annual Leave (d)',
+      'Vacation (d)',
+      'Family Day (d)',
       'Sick Leave (d)',
       'Personal Leave (d)',
       'WCB Injury (d)',
@@ -219,6 +226,7 @@ export function buildMonthlySummaryCSV(
         row.earlyLeaveMinutes,
         row.unpaidBreakMinutes,
         row.annualLeaveDays,
+        row.familyDayDays,
         row.sickLeaveDays,
         row.personalLeaveDays,
         row.wcbDays,

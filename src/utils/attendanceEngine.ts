@@ -44,14 +44,15 @@ export const STATUS_OPTIONS: StatusMeta[] = [
   { value: 'early_leave', label: 'Early Leave', shortLabel: 'Early', category: 'worked', tone: 'orange' },
   { value: 'late_early', label: 'Late & Early', shortLabel: 'Late/Early', category: 'worked', tone: 'orange' },
   { value: 'overtime', label: 'Overtime', shortLabel: 'OT', category: 'worked', tone: 'purple' },
-  { value: 'annual_leave', label: 'Annual Leave', shortLabel: 'Annual', category: 'leave', tone: 'sky' },
+  { value: 'annual_leave', label: 'Vacation', shortLabel: 'Vacation', category: 'leave', tone: 'sky' },
+  { value: 'family_day', label: 'Family Day', shortLabel: 'Family', category: 'leave', tone: 'purple' },
   { value: 'sick_leave', label: 'Sick Leave', shortLabel: 'Sick', category: 'leave', tone: 'sky' },
   { value: 'personal_leave', label: 'Personal Leave', shortLabel: 'Personal', category: 'leave', tone: 'slate' },
   { value: 'official_leave', label: 'Official Leave', shortLabel: 'Official', category: 'leave', tone: 'sky' },
   { value: 'marriage_leave', label: 'Marriage Leave', shortLabel: 'Marriage', category: 'leave', tone: 'sky' },
   { value: 'bereavement_leave', label: 'Bereavement Leave', shortLabel: 'Bereave', category: 'leave', tone: 'slate' },
   { value: 'work_injury', label: 'Work Injury (WCB)', shortLabel: 'WCB', category: 'leave', tone: 'orange' },
-  { value: 'stat_holiday', label: 'Stat / Family Day Off', shortLabel: 'Stat Off', category: 'leave', tone: 'sky' },
+  { value: 'stat_holiday', label: 'Stat Holiday Off', shortLabel: 'Stat Off', category: 'leave', tone: 'sky' },
   { value: 'awol', label: 'Absent (AWOL)', shortLabel: 'AWOL', category: 'absent', tone: 'red' }
 ];
 

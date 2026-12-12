@@ -5,7 +5,7 @@ import type { AttendanceRecord, Employee, ShiftType } from '../types/attendance'
  * Rows are matched to existing employees by Employee ID; nothing touches attendance records.
  */
 
-export type ImportField = 'employeeId' | 'name' | 'department' | 'shift' | 'annualLeave' | 'active';
+export type ImportField = 'employeeId' | 'name' | 'department' | 'shift' | 'annualLeave' | 'familyDay' | 'active';
 
 /** Column header synonyms (lower-case, spaces/underscores/dashes removed). */
 const HEADER_SYNONYMS: Record<ImportField, string[]> = {
@@ -15,13 +15,14 @@ const HEADER_SYNONYMS: Record<ImportField, string[]> = {
   shift: ['shift', 'defaultshift', 'shifttype', '班別', '班', '班次'],
   annualLeave: [
     'annualleave', 'annualleavedays', 'leave', 'leavedays', 'vacation', 'vacationdays', 'al',
-    'allowance', '年假', '特休', '可休假天數', '年假天數', '特休天數'
+    'allowance', 'vacationallowance', '年假', '特休', '可休假天數', '年假天數', '特休天數'
   ],
+  familyDay: ['familyday', 'familydays', 'familydayallowance', 'fd', 'family', '家庭日', '家庭日天數'],
   active: ['active', 'status', '在職', '狀態']
 };
 
 /** Column order used when the first row is not a header row. */
-const DEFAULT_ORDER: ImportField[] = ['employeeId', 'name', 'department', 'shift', 'annualLeave'];
+const DEFAULT_ORDER: ImportField[] = ['employeeId', 'name', 'department', 'shift', 'annualLeave', 'familyDay'];
 
 function normalizeHeader(cell: string): string {
   return cell.toLowerCase().replace(/[\s_\-.#()（）]/g, '');
@@ -189,6 +190,17 @@ export function buildImportPlan(
       }
     }
 
+    const familyRaw = get(cells, 'familyDay');
+    let familyDayDays = current?.familyDayDays;
+    if (familyRaw) {
+      const n = Number(familyRaw.replace(/[^\d.]/g, ''));
+      if (Number.isFinite(n) && /\d/.test(familyRaw) && n >= 0 && n <= 366) {
+        familyDayDays = Math.round(n * 2) / 2;
+      } else {
+        warnings.push(`Family Day "${familyRaw}" not a number`);
+      }
+    }
+
     const activeRaw = get(cells, 'active');
     const activeParsed = parseActive(activeRaw);
     if (activeRaw && activeParsed === null) warnings.push(`Status "${activeRaw}" not recognized`);
@@ -199,11 +211,13 @@ export function buildImportPlan(
     if (current) {
       const updated: Employee = { ...current, name, department, defaultShift: shift, active };
       if (annualLeaveDays !== undefined) updated.annualLeaveDays = annualLeaveDays;
+      if (familyDayDays !== undefined) updated.familyDayDays = familyDayDays;
       const changes: string[] = [];
       if (current.name !== updated.name) changes.push(`name → ${updated.name}`);
       if (current.department !== updated.department) changes.push(`dept → ${updated.department}`);
       if (current.defaultShift !== updated.defaultShift) changes.push(`shift → ${updated.defaultShift}`);
-      if (current.annualLeaveDays !== updated.annualLeaveDays) changes.push(`leave → ${updated.annualLeaveDays}d`);
+      if (current.annualLeaveDays !== updated.annualLeaveDays) changes.push(`vacation → ${updated.annualLeaveDays}d`);
+      if (current.familyDayDays !== updated.familyDayDays) changes.push(`family day → ${updated.familyDayDays}d`);
       if (current.active !== updated.active) changes.push(updated.active ? 'active' : 'inactive');
       rows.push({ line, kind: changes.length ? 'update' : 'same', employee: updated, changes, warnings });
     } else {
@@ -217,6 +231,7 @@ export function buildImportPlan(
         createdAt: new Date().toISOString()
       };
       if (annualLeaveDays !== undefined) created.annualLeaveDays = annualLeaveDays;
+      if (familyDayDays !== undefined) created.familyDayDays = familyDayDays;
       rows.push({ line, kind: 'new', employee: created, warnings });
     }
   });
@@ -252,9 +267,9 @@ export function applyImportPlan(
 }
 
 export const IMPORT_TEMPLATE_CSV =
-  'Employee ID,Name,Department,Shift,Annual Leave\n' +
-  'MF-101,Wang Xiaoming,CNC Machining,Day,10\n' +
-  'MF-201,John Lee,Welding & Fab,Night,15\n';
+  'Employee ID,Name,Department,Shift,Vacation,Family Day\n' +
+  'MF-101,Wang Xiaoming,CNC Machining,Day,10,1\n' +
+  'MF-201,John Lee,Welding & Fab,Night,15,1\n';
 
 /** Reads an uploaded CSV, falling back to Big5 for Excel "CSV (Comma delimited)" files saved on Traditional Chinese Windows. */
 export async function readCsvFile(file: File): Promise<string> {

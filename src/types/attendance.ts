@@ -7,6 +7,7 @@ export type AttendanceStatus =
   | 'late_early'
   | 'overtime'
   | 'annual_leave'
+  | 'family_day'
   | 'sick_leave'
   | 'personal_leave'
   | 'official_leave'
@@ -32,7 +33,8 @@ export interface Employee {
   defaultShift: ShiftType;
   active: boolean;
   createdAt: string;
-  annualLeaveDays?: number; // Annual leave allowance per calendar year (manager entered)
+  annualLeaveDays?: number; // Vacation allowance per calendar year (manager entered)
+  familyDayDays?: number; // Family Day allowance per calendar year (manager entered)
 }
 
 export interface AttendanceRecord {

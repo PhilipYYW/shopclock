@@ -39,7 +39,8 @@ const MATRIX_CODES: Record<AttendanceStatus, string> = {
   early_leave: 'E',
   late_early: 'LE',
   overtime: 'OT',
-  annual_leave: 'AL',
+  annual_leave: 'VA',
+  family_day: 'FD',
   sick_leave: 'SL',
   personal_leave: 'PL',
   official_leave: 'OL',
@@ -233,7 +234,10 @@ export function SummaryView({
                   <span className="pill slate mono">No Paid Break -{row.unpaidBreakMinutes}m</span>
                 )}
                 {row.annualLeaveDays > 0 && (
-                  <span className="pill sky mono">Annual {row.annualLeaveDays}d</span>
+                  <span className="pill sky mono">Vacation {row.annualLeaveDays}d</span>
+                )}
+                {row.familyDayDays > 0 && (
+                  <span className="pill purple mono">Family Day {row.familyDayDays}d</span>
                 )}
                 {row.sickLeaveDays > 0 && (
                   <span className="pill sky mono">Sick {row.sickLeaveDays}d</span>
